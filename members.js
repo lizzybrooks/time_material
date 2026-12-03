@@ -83,6 +83,7 @@ function openDialog(view, error = '') {
 }
 
 function friendly(err) {
+  console.error('Time Material sign-in:', err);
   switch (err && err.code) {
     case 'auth/quota-exceeded':
       return "We've hit today's limit for sign-in emails. Please try again tomorrow, or message @time.material on Instagram.";
@@ -95,8 +96,16 @@ function friendly(err) {
       return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
     case 'auth/network-request-failed':
       return "Couldn't reach the internet. Check your connection and try again.";
+    case 'auth/unauthorized-domain':
+      return "This web address isn't on Firebase's allowed list. Add it under Authentication → Settings → Authorized domains (when testing, use http://localhost).";
+    case 'auth/operation-not-allowed':
+      return 'This sign-in method is turned off. Turn it on under Authentication → Sign-in method.';
+    case 'auth/invalid-api-key':
+    case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
+    case 'auth/configuration-not-found':
+      return 'The Firebase settings in firebase-config.js look wrong or incomplete.';
     default:
-      return 'Something went wrong. Please try again.';
+      return 'Something went wrong (' + ((err && err.code) || 'unknown error') + '). Please try again.';
   }
 }
 
