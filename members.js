@@ -34,36 +34,29 @@ const store = {
   clear() { try { localStorage.removeItem(PENDING_KEY); } catch {} }
 };
 
-// ---- links laid over the canvas ----------------------------------------------
+// ---- the join link: an invisible click area over "Click to view details and
+// RSVP", which the sketch draws, underlines and recolours on hover ----------
 const joinLink = $('tm-join');
 joinLink.addEventListener('click', () => openDialog('choose'));
+const hover = (on) => () => { window.tmJoinHover = on; };
+joinLink.addEventListener('mouseenter', hover(true));
+joinLink.addEventListener('mouseleave', hover(false));
+joinLink.addEventListener('focus', hover(true));
+joinLink.addEventListener('blur', hover(false));
 
 function place() {
-  // the link words in the next-meeting text (only there while signed out)
-  const r = window.tmJoinRect;
+  const r = window.tmJoinRect;   // only there while the signed-out text is drawn
   joinLink.hidden = !r || !ready || !!auth.currentUser;
+  if (joinLink.hidden) window.tmJoinHover = false;
   if (r) {
     joinLink.textContent = r.text;
-    joinLink.style.left = r.x + 'px';
-    joinLink.style.top = r.y + 'px';
-    joinLink.style.width = r.w + 'px';
-    joinLink.style.height = r.h + 'px';
-    joinLink.style.fontSize = r.size + 'px';
-    joinLink.style.lineHeight = r.h + 'px';
+    joinLink.style.left = (r.x - 4) + 'px';
+    joinLink.style.top = (r.y - 4) + 'px';
+    joinLink.style.width = (r.w + 8) + 'px';
+    joinLink.style.height = (r.h + 8) + 'px';
   }
-  placeFooter();
 }
 window.addEventListener('tm-layout', place);
-
-// members' line along the bottom of the page, kept clear of the hourglass walls
-function placeFooter() {
-  if (footer.hidden || !window.tmFooterBottom) return;
-  const top = window.tmFooterBottom() - footer.offsetHeight;
-  const inset = Math.max(16, window.tmInset(top + 8) + 12);
-  footer.style.top = top + 'px';
-  footer.style.left = inset + 'px';
-  footer.style.right = inset + 'px';
-}
 
 function button(label, cls, onClick) {
   const b = document.createElement('button');
@@ -78,6 +71,7 @@ function showSignedOut() {
   footer.hidden = true;
   place();
 }
+
 
 function showSignedIn(user) {
   const who = document.createElement('span');

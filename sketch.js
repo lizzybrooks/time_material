@@ -9,6 +9,7 @@ let fontRegular;   // ModernSans-Light    (body text)
 
 const BG = 240;             // page colour
 const BROWN = [171, 2, 5];  // ink colour
+const HOVER = [20, 20, 20];  // the join link's colour under the mouse
 
 const about = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice.";
 // what visitors who haven't joined see; members see the details from the database instead
@@ -25,22 +26,44 @@ const promptText = "We're sending mail art invitations. If you receive one, add 
 const JOIN = 'Click to view details and RSVP';   // the words that become the link
 const JOIN_TOKEN = '\u0001';   // keeps the three words on one line while wrapping
 const words = (str) => str.replace(JOIN, JOIN_TOKEN).split(/\s+/).map(w => w.replace(JOIN_TOKEN, JOIN));
-// after drawing a line of text centred on cx at baseline y, note where the link words landed
+// after drawing a line of text centred on cx at baseline y: if it holds the link
+// words, underline them and note where they are (members.js lays an invisible
+// click area there; draw() recolours them while the mouse is over it)
+window.tmJoinHover = false;
 function noteJoin(g, line, cx, y) {
     const i = line.indexOf(JOIN);
     if (i < 0) return;
     const lineRight = cx + g.textWidth(line) / 2;
     const x = lineRight - g.textWidth(line.slice(i));
-    window.tmJoinRect = { text: JOIN, x, y: y - g.textAscent(), w: g.textWidth(JOIN), h: g.textAscent() + g.textDescent(), size: g.textSize() };
+    const w = g.textWidth(JOIN);
+    g.stroke(...BROWN);
+    g.strokeWeight(1.5);
+    g.line(x, y + 3, x + w, y + 3);
+    g.noStroke();
+    window.tmJoinRect = { text: JOIN, x, w, baseline: y, y: y - g.textAscent(), h: g.textAscent() + g.textDescent() + 4, size: g.textSize() };
+}
+
+// the link words again, in the hover colour, over the copy in the background
+function drawJoinHover() {
+    const r = window.tmJoinRect;
+    if (!r || !window.tmJoinHover) return;
+    noStroke();
+    fill(BG);
+    rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+    fill(...HOVER);
+    textFont(fontRegular, r.size);
+    textAlign(LEFT, BASELINE);
+    text(JOIN, r.x, r.baseline);
+    stroke(...HOVER);
+    strokeWeight(1.5);
+    line(r.x, r.baseline + 3, r.x + r.w, r.baseline + 3);
+    noStroke();
+    textAlign(CENTER, BASELINE);
 }
 window.tmSetMeeting = (line) => {
     meetingLine = line || null;
     if (bg) buildBackground();
 };
-// how far in from the side edges text must start at height y to clear the walls
-window.tmInset = (y) => (width - innerWidth(y)) / 2;
-// the page's bottom line (members' "signed in as…" and links): its lowest y
-window.tmFooterBottom = () => (isPortrait() ? height - 30 : height - 8);
 const mission = "Artists | Parents \n exploring slowness \n celebrating process \n making work in community. ";
 const contact = "@time.material";
 
@@ -149,6 +172,7 @@ async function setup() {
 
 function draw() {
     image(bg, 0, 0);   // fresh background every frame: no erasing needed
+    drawJoinHover();
 
     if (frameCount % SAND_INTERVAL === 0) {
         sands.push(new SandGrain());

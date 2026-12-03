@@ -11,9 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/p5@2.3.2/lib/p5.min.js"></script>
   <!-- p5.dom is part of core p5 now; p5.sound was never used; p5.scribble is
          inlined in sketch.js (it relies on curveVertex, removed in p5 2.x). -->
-  <script src="sketch.js?v=7"></script>
+  <script src="sketch.js?v=8"></script>
   <!-- joining the group: Google sign-in or an emailed link (see SETUP.md) -->
-  <script type="module" src="members.js?v=4"></script>
+  <script type="module" src="members.js?v=5"></script>
 
   <style>
     @font-face {
@@ -29,7 +29,6 @@
     :root {
       --ink: rgb(171, 2, 5);
       --page: rgb(240, 240, 240);
-      --hover: rgb(20, 20, 20);   /* the join link on hover */
     }
 
     html,
@@ -52,50 +51,45 @@
       touch-action: pan-y !important;
     }
 
-    /* ---- the join link: laid exactly over its words in the canvas text ---- */
+    /* ---- the join link: an invisible click area over the words the sketch
+         draws ("Click to view details and RSVP"); the sketch does the underline
+         and the hover colour ---- */
     #tm-join {
       position: absolute;
       z-index: 2;
-      box-sizing: content-box;
+      box-sizing: border-box;
       margin: 0;
-      padding: 0 2px;
-      transform: translateX(-2px);           /* the padding covers the canvas letters' edges */
+      padding: 0;
       border: none;
-      background: var(--page);               /* hides the canvas copy of the words underneath */
-      color: var(--ink);
-      font-family: 'Modern Sans', sans-serif;
-      white-space: nowrap;
-      text-decoration: underline;
-      text-decoration-thickness: 1.5px;
-      text-underline-offset: 3px;
+      background: transparent;
+      color: transparent;
+      font-size: 1px;
+      overflow: hidden;
       cursor: pointer;
     }
 
-    #tm-join:hover,
     #tm-join:focus-visible {
-      color: var(--hover);
-      outline: none;
+      outline: 1.5px dotted var(--ink);
+      outline-offset: 2px;
     }
 
-    /* members' line along the bottom of the page: name left, links right */
-    #tm-footer {
-      position: absolute;
-      z-index: 2;
+    /* members' footer, after the drawing: name left, links right */
+    body {
       display: flex;
+      flex-direction: column;
+    }
+
+    #tm-footer {
+      order: 1;                 /* after p5's <main>, which holds the canvas */
+      display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      gap: 4px 16px;
+      padding: 12px 24px 20px;
       color: var(--ink);
       font-family: 'Modern Sans', sans-serif;
       font-size: 15px;
-      white-space: nowrap;
-    }
-
-    @media (max-width: 480px) {
-      #tm-footer {
-        font-size: 12.5px;
-        gap: 8px;
-      }
     }
 
     #tm-join[hidden],
