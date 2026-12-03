@@ -22,10 +22,8 @@ const NO_DETAILS_YET = "Our next meeting will be in February 2027. Details are c
 const PENDING_KEY = 'tm-pending';   // { email, name } kept while someone waits for their link
 
 const $ = (id) => document.getElementById(id);
-const footer = $('tm-footer');
 const dialog = $('tm-dialog');
 let pendingName = '';
-let ready = false;   // true once Firebase has said whether someone is signed in
 
 // ---- storage that never breaks the page (private windows can refuse it) ----
 const store = {
@@ -34,58 +32,38 @@ const store = {
   clear() { try { localStorage.removeItem(PENDING_KEY); } catch {} }
 };
 
-// ---- the join link: an invisible click area over "Click to view details and
-// RSVP", which the sketch draws, underlines and recolours on hover ----------
-const joinLink = $('tm-join');
-joinLink.addEventListener('click', () => openDialog('choose'));
-const hover = (on) => () => { window.tmJoinHover = on; };
-joinLink.addEventListener('mouseenter', hover(true));
-joinLink.addEventListener('mouseleave', hover(false));
-joinLink.addEventListener('focus', hover(true));
-joinLink.addEventListener('blur', hover(false));
+// ---- links: invisible click areas over the link words the sketch draws -------
+const linkLayer = $('tm-links');
+const linkActions = {
+  'Click to view details and RSVP': () => openDialog('choose'),
+  'sign out': () => signOut(auth),
+  'leave the group': () => openDialog('leave')
+};
 
 function place() {
-  const r = window.tmJoinRect;   // only there while the signed-out text is drawn
-  joinLink.hidden = !r || !ready || !!auth.currentUser;
-  if (joinLink.hidden) window.tmJoinHover = false;
-  if (r) {
-    joinLink.textContent = r.text;
-    joinLink.style.left = (r.x - 4) + 'px';
-    joinLink.style.top = (r.y - 4) + 'px';
-    joinLink.style.width = (r.w + 8) + 'px';
-    joinLink.style.height = (r.h + 8) + 'px';
-  }
+  window.tmHoverLink = null;
+  const rects = window.tmLinkRects || {};
+  const hits = Object.entries(rects).filter(([text]) => linkActions[text]).map(([text, r]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tm-hit';
+    b.textContent = text;                       // read out by screen readers; drawn by the sketch
+    b.style.left = (r.x - 4) + 'px';
+    b.style.top = (r.y - 4) + 'px';
+    b.style.width = (r.w + 8) + 'px';
+    b.style.height = (r.h + 8) + 'px';
+    b.addEventListener('click', linkActions[text]);
+    const hover = (on) => () => { window.tmHoverLink = on ? text : null; };
+    b.addEventListener('mouseenter', hover(true));
+    b.addEventListener('mouseleave', hover(false));
+    b.addEventListener('focus', hover(true));
+    b.addEventListener('blur', hover(false));
+    return b;
+  });
+  linkLayer.replaceChildren(...hits);
 }
 window.addEventListener('tm-layout', place);
-
-function button(label, cls, onClick) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = cls;
-  b.textContent = label;
-  b.addEventListener('click', onClick);
-  return b;
-}
-
-function showSignedOut() {
-  footer.hidden = true;
-  place();
-}
-
-
-function showSignedIn(user) {
-  const who = document.createElement('span');
-  who.textContent = 'signed in as ' + (user.displayName || pendingName || user.email);
-  const links = document.createElement('span');
-  links.append(
-    button('sign out', 'tm-link', () => signOut(auth)),
-    ' · ',
-    button('leave the group', 'tm-link', () => openDialog('leave'))
-  );
-  footer.replaceChildren(who, links);
-  footer.hidden = false;
-  place();
-}
+place();
 
 // ---- the join dialog --------------------------------------------------------
 function openDialog(view, error = '') {
@@ -173,7 +151,6 @@ async function finishEmailLink(email, name) {
     const { user } = await signInWithEmailLink(auth, email, location.href);
     if (name && !user.displayName) await updateProfile(user, { displayName: name });
     await saveMember(user);
-    showSignedIn(user);
     store.clear();
     if (dialog.open) dialog.close();
   } catch (err) {
@@ -207,26 +184,24 @@ async function saveMember(user) {
   await setDoc(ref, data, { merge: true });
 }
 
-async function loadMeeting() {
+async function loadDetails() {
   try {
     const snap = await getDoc(doc(db, 'meeting', 'next'));
     const details = snap.exists() ? String(snap.data().details || '').trim() : '';
-    window.tmSetMeeting(details || NO_DETAILS_YET);
+    return details || NO_DETAILS_YET;
   } catch (err) {
     console.error('Time Material: could not load the meeting details', err);
-    window.tmSetMeeting(NO_DETAILS_YET);
+    return NO_DETAILS_YET;
   }
 }
 
 onAuthStateChanged(auth, async (user) => {
-  ready = true;
   if (user) {
-    showSignedIn(user);
     saveMember(user).catch((err) => console.error('Time Material: could not save member', err));
-    await loadMeeting();
+    const details = await loadDetails();
+    window.tmSetMember({ details, name: user.displayName || pendingName || user.email });
   } else {
-    window.tmSetMeeting(null);
-    showSignedOut();
+    window.tmSetMember(null);
   }
 });
 

@@ -11,9 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/p5@2.3.2/lib/p5.min.js"></script>
   <!-- p5.dom is part of core p5 now; p5.sound was never used; p5.scribble is
          inlined in sketch.js (it relies on curveVertex, removed in p5 2.x). -->
-  <script src="sketch.js?v=8"></script>
+  <script src="sketch.js?v=9"></script>
   <!-- joining the group: Google sign-in or an emailed link (see SETUP.md) -->
-  <script type="module" src="members.js?v=5"></script>
+  <script type="module" src="members.js?v=6"></script>
 
   <style>
     @font-face {
@@ -51,10 +51,10 @@
       touch-action: pan-y !important;
     }
 
-    /* ---- the join link: an invisible click area over the words the sketch
-         draws ("Click to view details and RSVP"); the sketch does the underline
-         and the hover colour ---- */
-    #tm-join {
+    /* ---- links: invisible click areas over the link words the sketch draws
+         ("Click to view details and RSVP", "sign out", "leave the group");
+         the sketch does the underline and the hover colour ---- */
+    .tm-hit {
       position: absolute;
       z-index: 2;
       box-sizing: border-box;
@@ -68,32 +68,11 @@
       cursor: pointer;
     }
 
-    #tm-join:focus-visible {
+    .tm-hit:focus-visible {
       outline: 1.5px dotted var(--ink);
       outline-offset: 2px;
     }
 
-    /* members' footer, after the drawing: name left, links right */
-    body {
-      display: flex;
-      flex-direction: column;
-    }
-
-    #tm-footer {
-      order: 1;                 /* after p5's <main>, which holds the canvas */
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 4px 16px;
-      padding: 12px 24px 20px;
-      color: var(--ink);
-      font-family: 'Modern Sans', sans-serif;
-      font-size: 15px;
-    }
-
-    #tm-join[hidden],
-    #tm-footer[hidden],
     #tm-dialog [hidden] {
       display: none;
     }
@@ -232,8 +211,7 @@
 </head>
 
 <body>
-  <button type="button" id="tm-join" hidden></button>
-  <div id="tm-footer" hidden></div>
+  <div id="tm-links"></div>
 
   <dialog id="tm-dialog" aria-labelledby="tm-dialog-title">
     <button type="button" id="tm-close" aria-label="close">×</button>

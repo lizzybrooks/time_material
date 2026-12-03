@@ -12,58 +12,81 @@ const BROWN = [171, 2, 5];  // ink colour
 const HOVER = [20, 20, 20];  // the join link's colour under the mouse
 
 const about = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice.";
-// what visitors who haven't joined see; members see the details from the database instead
+// what visitors who haven't joined see
 const SIGNED_OUT_LINE = "Our next meeting will be in February 2027. Click to view details and RSVP.";
-let meetingLine = null;        // set by members.js once someone signs in
-// signed out: the blurb and an invitation to join; signed in: just the meeting details
-const nextMeeting = () => meetingLine || (about + ' ' + SIGNED_OUT_LINE);
 const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting.";
 
-// ---- hooks for members.js -----------------------------------------------------
-// members.js swaps the meeting line once someone signs in (or out), lays a link
-// over the words "Click to view details and RSVP" (wherever the text wraps them), and puts
-// members' "signed in as…" line along the bottom of the page.
-const JOIN = 'Click to view details and RSVP';   // the words that become the link
-const JOIN_TOKEN = '\u0001';   // keeps the three words on one line while wrapping
-const words = (str) => str.replace(JOIN, JOIN_TOKEN).split(/\s+/).map(w => w.replace(JOIN_TOKEN, JOIN));
-// after drawing a line of text centred on cx at baseline y: if it holds the link
-// words, underline them and note where they are (members.js lays an invisible
-// click area there; draw() recolours them while the mouse is over it)
-window.tmJoinHover = false;
-function noteJoin(g, line, cx, y) {
-    const i = line.indexOf(JOIN);
-    if (i < 0) return;
-    const lineRight = cx + g.textWidth(line) / 2;
-    const x = lineRight - g.textWidth(line.slice(i));
-    const w = g.textWidth(JOIN);
-    g.stroke(...BROWN);
-    g.strokeWeight(1.5);
-    g.line(x, y + 3, x + w, y + 3);
-    g.noStroke();
-    window.tmJoinRect = { text: JOIN, x, w, baseline: y, y: y - g.textAscent(), h: g.textAscent() + g.textDescent() + 4, size: g.textSize() };
+// ---- members: hooks for members.js ---------------------------------------------
+// Signed out, the next-meeting paragraph ends with a link to join. Signed in, it
+// shows the meeting details from the database, then who's signed in and two links.
+// The sketch draws every link (underline and hover colour included); members.js
+// lays an invisible click area over each one, at the spot the sketch reports.
+const JOIN = 'Click to view details and RSVP';
+const SIGN_OUT = 'sign out';
+const LEAVE = 'leave the group';
+const LINKS = [JOIN, SIGN_OUT, LEAVE];
+
+let member = null;             // { details, name } once someone is signed in
+const nextMeeting = () => member
+    ? member.details + '\n\nsigned in as ' + member.name + '\n' + SIGN_OUT + ' | ' + LEAVE
+    : about + ' ' + SIGNED_OUT_LINE;
+window.tmSetMember = (m) => {
+    member = m || null;
+    if (bg) buildBackground();
+};
+
+// the words to wrap: each link phrase stays together as one "word", and every
+// line break in the text becomes its own '\n' entry
+function words(str) {
+    let s = str;
+    LINKS.forEach((l, k) => { s = s.split(l).join('\u0001' + k + '\u0001'); });
+    const out = [];
+    s.split('\n').forEach((para, i) => {
+        if (i) out.push('\n');
+        for (const w of para.split(/\s+/)) {
+            if (w) out.push(w.replace(/\u0001(\d)\u0001/g, (_, k) => LINKS[k]));
+        }
+    });
+    return out;
 }
 
-// the link words again, in the hover colour, over the copy in the background
-function drawJoinHover() {
-    const r = window.tmJoinRect;
-    if (!r || !window.tmJoinHover) return;
+// after drawing a line of text centred on cx at baseline y: underline any link
+// phrases in it and note where they are
+window.tmLinkRects = {};
+window.tmHoverLink = null;
+function noteLinks(g, line, cx, y) {
+    for (const link of LINKS) {
+        const i = line.indexOf(link);
+        if (i < 0) continue;
+        const lineRight = cx + g.textWidth(line) / 2;
+        const x = lineRight - g.textWidth(line.slice(i));
+        const w = g.textWidth(link);
+        g.stroke(...BROWN);
+        g.strokeWeight(1.5);
+        g.line(x, y + 3, x + w, y + 3);
+        g.noStroke();
+        window.tmLinkRects[link] = { x, w, baseline: y, y: y - g.textAscent(), h: g.textAscent() + g.textDescent() + 4, size: g.textSize() };
+    }
+}
+
+// the link under the mouse, redrawn in the hover colour over its copy in the background
+function drawLinkHover() {
+    const link = window.tmHoverLink;
+    const r = link && window.tmLinkRects[link];
+    if (!r) return;
     noStroke();
     fill(BG);
     rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
     fill(...HOVER);
     textFont(fontRegular, r.size);
     textAlign(LEFT, BASELINE);
-    text(JOIN, r.x, r.baseline);
+    text(link, r.x, r.baseline);
     stroke(...HOVER);
     strokeWeight(1.5);
     line(r.x, r.baseline + 3, r.x + r.w, r.baseline + 3);
     noStroke();
     textAlign(CENTER, BASELINE);
 }
-window.tmSetMeeting = (line) => {
-    meetingLine = line || null;
-    if (bg) buildBackground();
-};
 const mission = "Artists | Parents \n exploring slowness \n celebrating process \n making work in community. ";
 const contact = "@time.material";
 
@@ -172,7 +195,7 @@ async function setup() {
 
 function draw() {
     image(bg, 0, 0);   // fresh background every frame: no erasing needed
-    drawJoinHover();
+    drawLinkHover();
 
     if (frameCount % SAND_INTERVAL === 0) {
         sands.push(new SandGrain());
@@ -203,7 +226,7 @@ function buildBackground() {
     g.textAlign(CENTER);
     g.background(BG);
 
-    window.tmJoinRect = null;
+    window.tmLinkRects = {};
     drawHourglasses(g);
     const titleY = drawTitle(g);
     if (isPortrait()) drawTextPortrait(g, titleY); else drawTextLandscape(g);
@@ -280,17 +303,23 @@ function drawBlock(g, heading, body, cx, headY, colW) {
     const leading = g.textLeading();
     let y = headY + 18 + g.textAscent(), line = '';
     for (const word of words(body)) {
+        if (word === '\n') {                         // line break (two make a blank line)
+            if (line) { g.text(line, cx, y); noteLinks(g, line, cx, y); }
+            y += leading;
+            line = '';
+            continue;
+        }
         const test = line ? line + ' ' + word : word;
         if (line && g.textWidth(test) > 2 * halfRoom(cx, y, colW)) {
             g.text(line, cx, y);
-            noteJoin(g, line, cx, y);
+            noteLinks(g, line, cx, y);
             y += leading;
             line = word;
         } else {
             line = test;
         }
     }
-    if (line) { g.text(line, cx, y); noteJoin(g, line, cx, y); }
+    if (line) { g.text(line, cx, y); noteLinks(g, line, cx, y); }
     return y + g.textDescent();
 }
 
@@ -324,16 +353,22 @@ function wrapToShape(g, str, topY, size, draw = true) {
     const leading = size * 1.25;
     let y = topY + size, line = '';
     for (const word of words(str)) {
+        if (word === '\n') {                         // line break (two make a blank line)
+            if (line && draw) { g.text(line, width / 2, y); noteLinks(g, line, width / 2, y); }
+            y += leading;
+            line = '';
+            continue;
+        }
         const test = line ? line + ' ' + word : word;
         if (line && g.textWidth(test) > roomAt(y)) {
-            if (draw) { g.text(line, width / 2, y); noteJoin(g, line, width / 2, y); }
+            if (draw) { g.text(line, width / 2, y); noteLinks(g, line, width / 2, y); }
             y += leading;
             line = word;
         } else {
             line = test;
         }
     }
-    if (line) { if (draw) { g.text(line, width / 2, y); noteJoin(g, line, width / 2, y); } y += leading; }
+    if (line) { if (draw) { g.text(line, width / 2, y); noteLinks(g, line, width / 2, y); } y += leading; }
     return y - leading;
 }
 
