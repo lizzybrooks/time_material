@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Paste this into Firebase console → Firestore Database → Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The meeting details: any signed-in member can read them.
+    // Nobody can change them from the website; you edit them in the console.
+    match /meeting/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // One entry per member: name, email, how they signed in, when they joined.
+    // Each person can add, update or delete only their own entry, and only with
+    // their own signed-in email. Nobody can read the list from the website;
+    // you read it in the console.
+    match /members/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'provider', 'joined'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

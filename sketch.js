@@ -9,9 +9,84 @@ let fontRegular;   // ModernSans-Light    (body text)
 
 const BG = 240;             // page colour
 const BROWN = [171, 2, 5];  // ink colour
+const HOVER = [20, 20, 20];  // the join link's colour under the mouse
 
-const nextMeeting = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice. Our next meeting will be in February 2027, details coming soon.";
-const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting. [RSVP link coming soon]";
+const about = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice.";
+// what visitors who haven't joined see
+const SIGNED_OUT_LINE = "Our next meeting will be in February 2027. Click to view details and RSVP.";
+const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting.";
+
+// ---- members: hooks for members.js ---------------------------------------------
+// Signed out, the next-meeting paragraph ends with a link to join. Signed in, it
+// shows the meeting details from the database, then who's signed in and two links.
+// The sketch draws every link (underline and hover colour included); members.js
+// lays an invisible click area over each one, at the spot the sketch reports.
+const JOIN = 'Click to view details and RSVP';
+const SIGN_OUT = 'sign out';
+const LEAVE = 'leave the group';
+const LINKS = [JOIN, SIGN_OUT, LEAVE];
+
+let member = null;             // { details, name } once someone is signed in
+const nextMeeting = () => member
+    ? member.details + '\n\nsigned in as ' + member.name + '\n' + SIGN_OUT + ' | ' + LEAVE
+    : about + ' ' + SIGNED_OUT_LINE;
+window.tmSetMember = (m) => {
+    member = m || null;
+    if (bg) buildBackground();
+};
+
+// the words to wrap: each link phrase stays together as one "word", and every
+// line break in the text becomes its own '\n' entry
+function words(str) {
+    let s = str;
+    LINKS.forEach((l, k) => { s = s.split(l).join('\u0001' + k + '\u0001'); });
+    const out = [];
+    s.split('\n').forEach((para, i) => {
+        if (i) out.push('\n');
+        for (const w of para.split(/\s+/)) {
+            if (w) out.push(w.replace(/\u0001(\d)\u0001/g, (_, k) => LINKS[k]));
+        }
+    });
+    return out;
+}
+
+// after drawing a line of text centred on cx at baseline y: underline any link
+// phrases in it and note where they are
+window.tmLinkRects = {};
+window.tmHoverLink = null;
+function noteLinks(g, line, cx, y) {
+    for (const link of LINKS) {
+        const i = line.indexOf(link);
+        if (i < 0) continue;
+        const lineRight = cx + g.textWidth(line) / 2;
+        const x = lineRight - g.textWidth(line.slice(i));
+        const w = g.textWidth(link);
+        g.stroke(...BROWN);
+        g.strokeWeight(1.5);
+        g.line(x, y + 3, x + w, y + 3);
+        g.noStroke();
+        window.tmLinkRects[link] = { x, w, baseline: y, y: y - g.textAscent(), h: g.textAscent() + g.textDescent() + 4, size: g.textSize() };
+    }
+}
+
+// the link under the mouse, redrawn in the hover colour over its copy in the background
+function drawLinkHover() {
+    const link = window.tmHoverLink;
+    const r = link && window.tmLinkRects[link];
+    if (!r) return;
+    noStroke();
+    fill(BG);
+    rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+    fill(...HOVER);
+    textFont(fontRegular, r.size);
+    textAlign(LEFT, BASELINE);
+    text(link, r.x, r.baseline);
+    stroke(...HOVER);
+    strokeWeight(1.5);
+    line(r.x, r.baseline + 3, r.x + r.w, r.baseline + 3);
+    noStroke();
+    textAlign(CENTER, BASELINE);
+}
 const mission = "Artists | Parents \n exploring slowness \n celebrating process \n making work in community. ";
 const contact = "@time.material";
 
@@ -120,6 +195,7 @@ async function setup() {
 
 function draw() {
     image(bg, 0, 0);   // fresh background every frame: no erasing needed
+    drawLinkHover();
 
     if (frameCount % SAND_INTERVAL === 0) {
         sands.push(new SandGrain());
@@ -150,9 +226,11 @@ function buildBackground() {
     g.textAlign(CENTER);
     g.background(BG);
 
+    window.tmLinkRects = {};
     drawHourglasses(g);
     const titleY = drawTitle(g);
     if (isPortrait()) drawTextPortrait(g, titleY); else drawTextLandscape(g);
+    window.dispatchEvent(new Event('tm-layout'));   // members.js repositions its links
 }
 
 // corners at y = 0, H, 2H...; each neck sits halfway between two corner rows,
@@ -201,14 +279,48 @@ function fitSize(g, font, str, maxW, maxSize) {
     return min(maxSize, 100 * maxW / w);
 }
 
-// draws a heading with a wrapped paragraph under it, centred on cx (laptop)
+// laptop: how far the hourglass's left wall is from the left edge at height y
+// (the right wall mirrors it). One hourglass, neck at H/2.
+function wallX(y) {
+    const H = screenH();
+    return (width / 2 - NECK_GAP / 2) * (1 - abs(y - H / 2) / (H / 2));
+}
+
+// half the width a line centred on cx may use at height y: the column's width,
+// kept clear of whichever wall is nearer
+function halfRoom(cx, y, colW) {
+    const room = cx < width / 2 ? wallX(y) - cx : cx - (width - wallX(y));
+    return max(60, min(colW / 2, room - 20));
+}
+
+// draws a heading with a wrapped paragraph under it, centred on cx (laptop).
+// Lines narrow where the walls close in, so long text never crosses them.
+// Returns the bottom of the paragraph.
 function drawBlock(g, heading, body, cx, headY, colW) {
     g.textFont(myFont, 24);
     g.text(heading, cx, headY);
-    g.textAlign(CENTER, TOP);
     g.textFont(fontRegular, 16);
-    g.text(body, cx - colW / 2, headY + 18, colW, height);
-    g.textAlign(CENTER, BASELINE);
+    const leading = g.textLeading();
+    let y = headY + 18 + g.textAscent(), line = '';
+    for (const word of words(body)) {
+        if (word === '\n') {                         // line break (two make a blank line)
+            if (line) { g.text(line, cx, y); noteLinks(g, line, cx, y); }
+            y += leading;
+            line = '';
+            continue;
+        }
+        const test = line ? line + ' ' + word : word;
+        if (line && g.textWidth(test) > 2 * halfRoom(cx, y, colW)) {
+            g.text(line, cx, y);
+            noteLinks(g, line, cx, y);
+            y += leading;
+            line = word;
+        } else {
+            line = test;
+        }
+    }
+    if (line) { g.text(line, cx, y); noteLinks(g, line, cx, y); }
+    return y + g.textDescent();
 }
 
 // pre-broken lines (the mission), all at one size: the largest size (up to
@@ -235,21 +347,28 @@ function drawFittedLines(g, str, topY, maxSize) {
 
 // word-wraps a paragraph so each line is as wide as the hourglass allows at
 // that line's height, so the block follows the slanted walls. Returns the last baseline.
-function wrapToShape(g, str, topY, size) {
+// With draw = false it only measures.
+function wrapToShape(g, str, topY, size, draw = true) {
     g.textFont(fontRegular, size);
     const leading = size * 1.25;
     let y = topY + size, line = '';
-    for (const word of str.split(/\s+/)) {
+    for (const word of words(str)) {
+        if (word === '\n') {                         // line break (two make a blank line)
+            if (line && draw) { g.text(line, width / 2, y); noteLinks(g, line, width / 2, y); }
+            y += leading;
+            line = '';
+            continue;
+        }
         const test = line ? line + ' ' + word : word;
         if (line && g.textWidth(test) > roomAt(y)) {
-            g.text(line, width / 2, y);
+            if (draw) { g.text(line, width / 2, y); noteLinks(g, line, width / 2, y); }
             y += leading;
             line = word;
         } else {
             line = test;
         }
     }
-    if (line) { g.text(line, width / 2, y); y += leading; }
+    if (line) { if (draw) { g.text(line, width / 2, y); noteLinks(g, line, width / 2, y); } y += leading; }
     return y - leading;
 }
 
@@ -265,7 +384,7 @@ function drawTextLandscape(g) {
     const H = screenH();
     const colW = min(width * 0.3, COLUMN_MAX_W);
     g.fill(...BROWN);
-    drawBlock(g, 'next meeting', nextMeeting, width / 5, H / 3 + 50, colW);
+    drawBlock(g, 'next meeting', nextMeeting(), width / 5, H / 3 + 50, colW);
     drawBlock(g, 'prompt', promptText, width - width / 5, H / 3 + 50, colW);
     g.textFont(fontRegular, 22);
     g.text(mission, width / 2, H - H / 4);
@@ -316,7 +435,7 @@ function drawTextPortrait(g, titleY) {
     drawSplash(g, g.textSize(), base);
 
     // next meeting across the widest part of the diamond
-    drawShapedBlock(g, 'next meeting', nextMeeting, H * 0.95);
+    drawShapedBlock(g, 'next meeting', nextMeeting(), H * 0.95);
 
     // prompt in the bottom bulb, widening with the walls as it goes down
     drawShapedBlock(g, 'prompt', promptText, H * 1.70);
