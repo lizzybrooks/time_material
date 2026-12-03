@@ -13,8 +13,9 @@ const BROWN = [171, 2, 5];  // ink colour
 const about = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice.";
 // what visitors who haven't joined see; members see the details from the database instead
 const SIGNED_OUT_LINE = "Our next meeting will be in February 2027. Join the group for more information.";
-let meetingLine = SIGNED_OUT_LINE;
-const nextMeeting = () => about + ' ' + meetingLine;
+let meetingLine = null;        // set by members.js once someone signs in
+// signed out: the blurb and an invitation to join; signed in: just the meeting details
+const nextMeeting = () => meetingLine || (about + ' ' + SIGNED_OUT_LINE);
 const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting.";
 
 // ---- hooks for members.js -----------------------------------------------------
@@ -22,7 +23,7 @@ const promptText = "We're sending mail art invitations. If you receive one, add 
 // the join button / signed-in links just under the "next meeting" text.
 const PANEL_H = 56;            // room left under the "next meeting" text for those links
 window.tmSetMeeting = (line) => {
-    meetingLine = line || SIGNED_OUT_LINE;
+    meetingLine = line || null;
     if (bg) buildBackground();
 };
 function setPanelAnchor(x, y, w) {
@@ -218,22 +219,41 @@ function fitSize(g, font, str, maxW, maxSize) {
     return min(maxSize, 100 * maxW / w);
 }
 
-// draws a heading with a wrapped paragraph under it, centred on cx (laptop)
+// laptop: how far the hourglass's left wall is from the left edge at height y
+// (the right wall mirrors it). One hourglass, neck at H/2.
+function wallX(y) {
+    const H = screenH();
+    return (width / 2 - NECK_GAP / 2) * (1 - abs(y - H / 2) / (H / 2));
+}
+
+// half the width a line centred on cx may use at height y: the column's width,
+// kept clear of whichever wall is nearer
+function halfRoom(cx, y, colW) {
+    const room = cx < width / 2 ? wallX(y) - cx : cx - (width - wallX(y));
+    return max(60, min(colW / 2, room - 20));
+}
+
+// draws a heading with a wrapped paragraph under it, centred on cx (laptop).
+// Lines narrow where the walls close in, so long text never crosses them.
+// Returns the bottom of the paragraph.
 function drawBlock(g, heading, body, cx, headY, colW) {
     g.textFont(myFont, 24);
     g.text(heading, cx, headY);
-    g.textAlign(CENTER, TOP);
     g.textFont(fontRegular, 16);
-    g.text(body, cx - colW / 2, headY + 18, colW, height);
-    g.textAlign(CENTER, BASELINE);
-    // where the paragraph ends: count the wrapped lines the same way p5 does
-    let lines = 0, line = '';
+    const leading = g.textLeading();
+    let y = headY + 18 + g.textAscent(), line = '';
     for (const word of body.split(/\s+/)) {
         const test = line ? line + ' ' + word : word;
-        if (line && g.textWidth(test) > colW) { lines++; line = word; } else line = test;
+        if (line && g.textWidth(test) > 2 * halfRoom(cx, y, colW)) {
+            g.text(line, cx, y);
+            y += leading;
+            line = word;
+        } else {
+            line = test;
+        }
     }
-    if (line) lines++;
-    return headY + 18 + lines * g.textLeading();
+    if (line) g.text(line, cx, y);
+    return y + g.textDescent();
 }
 
 // pre-broken lines (the mission), all at one size: the largest size (up to
@@ -292,7 +312,11 @@ function drawTextLandscape(g) {
     const colW = min(width * 0.3, COLUMN_MAX_W);
     g.fill(...BROWN);
     const end = drawBlock(g, 'next meeting', nextMeeting(), width / 5, H / 3 + 50, colW);
-    setPanelAnchor(width / 5, end + 16, colW);
+    // the join links sit under the text; where the wall cuts in, slide them left
+    const cx = width / 5, panelBottom = end + 16 + PANEL_H;
+    const left = max(16, cx - colW / 2);
+    const right = max(left + 180, min(cx + colW / 2, wallX(panelBottom) - 20));
+    setPanelAnchor((left + right) / 2, end + 16, right - left);
     drawBlock(g, 'prompt', promptText, width - width / 5, H / 3 + 50, colW);
     g.textFont(fontRegular, 22);
     g.text(mission, width / 2, H - H / 4);
