@@ -11,9 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/p5@2.3.2/lib/p5.min.js"></script>
   <!-- p5.dom is part of core p5 now; p5.sound was never used; p5.scribble is
          inlined in sketch.js (it relies on curveVertex, removed in p5 2.x). -->
-  <script src="sketch.js?v=6"></script>
+  <script src="sketch.js?v=7"></script>
   <!-- joining the group: Google sign-in or an emailed link (see SETUP.md) -->
-  <script type="module" src="members.js?v=3"></script>
+  <script type="module" src="members.js?v=4"></script>
 
   <style>
     @font-face {
@@ -29,6 +29,7 @@
     :root {
       --ink: rgb(171, 2, 5);
       --page: rgb(240, 240, 240);
+      --hover: rgb(20, 20, 20);   /* the join link on hover */
     }
 
     html,
@@ -51,16 +52,29 @@
       touch-action: pan-y !important;
     }
 
-    /* ---- join button / signed-in links, laid over the canvas under "next meeting" ---- */
-    #tm-panel {
+    /* ---- the join link: laid exactly over its words in the canvas text ---- */
+    #tm-join {
       position: absolute;
       z-index: 2;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
+      box-sizing: content-box;
+      margin: 0;
+      padding: 0 2px;
+      transform: translateX(-2px);           /* the padding covers the canvas letters' edges */
+      border: none;
+      background: var(--page);               /* hides the canvas copy of the words underneath */
       color: var(--ink);
       font-family: 'Modern Sans', sans-serif;
+      white-space: nowrap;
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    #tm-join:hover,
+    #tm-join:focus-visible {
+      color: var(--hover);
+      outline: none;
     }
 
     /* members' line along the bottom of the page: name left, links right */
@@ -84,7 +98,7 @@
       }
     }
 
-    #tm-panel[hidden],
+    #tm-join[hidden],
     #tm-footer[hidden],
     #tm-dialog [hidden] {
       display: none;
@@ -224,7 +238,7 @@
 </head>
 
 <body>
-  <div id="tm-panel" hidden></div>
+  <button type="button" id="tm-join" hidden></button>
   <div id="tm-footer" hidden></div>
 
   <dialog id="tm-dialog" aria-labelledby="tm-dialog-title">

@@ -22,10 +22,10 @@ const NO_DETAILS_YET = "Our next meeting will be in February 2027. Details are c
 const PENDING_KEY = 'tm-pending';   // { email, name } kept while someone waits for their link
 
 const $ = (id) => document.getElementById(id);
-const panel = $('tm-panel');
 const footer = $('tm-footer');
 const dialog = $('tm-dialog');
 let pendingName = '';
+let ready = false;   // true once Firebase has said whether someone is signed in
 
 // ---- storage that never breaks the page (private windows can refuse it) ----
 const store = {
@@ -34,15 +34,26 @@ const store = {
   clear() { try { localStorage.removeItem(PENDING_KEY); } catch {} }
 };
 
-// ---- the links under the "next meeting" text, placed by sketch.js -----------
+// ---- links laid over the canvas ----------------------------------------------
+const joinLink = $('tm-join');
+joinLink.addEventListener('click', () => openDialog('choose'));
+
 function place() {
-  const a = window.tmAnchor;
-  if (!a) return;
-  panel.style.left = (a.x - a.w / 2) + 'px';
-  panel.style.top = a.y + 'px';
-  panel.style.width = a.w + 'px';
+  // the link words in the next-meeting text (only there while signed out)
+  const r = window.tmJoinRect;
+  joinLink.hidden = !r || !ready || !!auth.currentUser;
+  if (r) {
+    joinLink.textContent = r.text;
+    joinLink.style.left = r.x + 'px';
+    joinLink.style.top = r.y + 'px';
+    joinLink.style.width = r.w + 'px';
+    joinLink.style.height = r.h + 'px';
+    joinLink.style.fontSize = r.size + 'px';
+    joinLink.style.lineHeight = r.h + 'px';
+  }
   placeFooter();
 }
+window.addEventListener('tm-layout', place);
 
 // members' line along the bottom of the page, kept clear of the hourglass walls
 function placeFooter() {
@@ -53,8 +64,6 @@ function placeFooter() {
   footer.style.left = inset + 'px';
   footer.style.right = inset + 'px';
 }
-window.addEventListener('tm-layout', place);
-place();
 
 function button(label, cls, onClick) {
   const b = document.createElement('button');
@@ -66,9 +75,8 @@ function button(label, cls, onClick) {
 }
 
 function showSignedOut() {
-  panel.replaceChildren(button('join the group', 'tm-btn', () => openDialog('choose')));
-  panel.hidden = false;
   footer.hidden = true;
+  place();
 }
 
 function showSignedIn(user) {
@@ -82,8 +90,7 @@ function showSignedIn(user) {
   );
   footer.replaceChildren(who, links);
   footer.hidden = false;
-  panel.hidden = true;
-  placeFooter();
+  place();
 }
 
 // ---- the join dialog --------------------------------------------------------
@@ -218,6 +225,7 @@ async function loadMeeting() {
 }
 
 onAuthStateChanged(auth, async (user) => {
+  ready = true;
   if (user) {
     showSignedIn(user);
     saveMember(user).catch((err) => console.error('Time Material: could not save member', err));

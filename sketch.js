@@ -12,18 +12,27 @@ const BROWN = [171, 2, 5];  // ink colour
 
 const about = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice.";
 // what visitors who haven't joined see; members see the details from the database instead
-const SIGNED_OUT_LINE = "Our next meeting will be in February 2027. Join the group for more information.";
+const SIGNED_OUT_LINE = "Our next meeting will be in February 2027. Click to view details and RSVP.";
 let meetingLine = null;        // set by members.js once someone signs in
 // signed out: the blurb and an invitation to join; signed in: just the meeting details
 const nextMeeting = () => meetingLine || (about + ' ' + SIGNED_OUT_LINE);
 const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting.";
 
 // ---- hooks for members.js -----------------------------------------------------
-// members.js swaps the meeting line once someone signs in (or out), and places
-// the join button / signed-in links just under the "next meeting" text.
-// room left under the "next meeting" text for the join button (members' links
-// live in the page's bottom line instead, so they need none)
-const panelH = () => (meetingLine ? 0 : 56);
+// members.js swaps the meeting line once someone signs in (or out), lays a link
+// over the words "Click to view details and RSVP" (wherever the text wraps them), and puts
+// members' "signed in as…" line along the bottom of the page.
+const JOIN = 'Click to view details and RSVP';   // the words that become the link
+const JOIN_TOKEN = '\u0001';   // keeps the three words on one line while wrapping
+const words = (str) => str.replace(JOIN, JOIN_TOKEN).split(/\s+/).map(w => w.replace(JOIN_TOKEN, JOIN));
+// after drawing a line of text centred on cx at baseline y, note where the link words landed
+function noteJoin(g, line, cx, y) {
+    const i = line.indexOf(JOIN);
+    if (i < 0) return;
+    const lineRight = cx + g.textWidth(line) / 2;
+    const x = lineRight - g.textWidth(line.slice(i));
+    window.tmJoinRect = { text: JOIN, x, y: y - g.textAscent(), w: g.textWidth(JOIN), h: g.textAscent() + g.textDescent(), size: g.textSize() };
+}
 window.tmSetMeeting = (line) => {
     meetingLine = line || null;
     if (bg) buildBackground();
@@ -32,10 +41,6 @@ window.tmSetMeeting = (line) => {
 window.tmInset = (y) => (width - innerWidth(y)) / 2;
 // the page's bottom line (members' "signed in as…" and links): its lowest y
 window.tmFooterBottom = () => (isPortrait() ? height - 30 : height - 8);
-function setPanelAnchor(x, y, w) {
-    window.tmAnchor = { x, y, w };
-    window.dispatchEvent(new Event('tm-layout'));
-}
 const mission = "Artists | Parents \n exploring slowness \n celebrating process \n making work in community. ";
 const contact = "@time.material";
 
@@ -174,9 +179,11 @@ function buildBackground() {
     g.textAlign(CENTER);
     g.background(BG);
 
+    window.tmJoinRect = null;
     drawHourglasses(g);
     const titleY = drawTitle(g);
     if (isPortrait()) drawTextPortrait(g, titleY); else drawTextLandscape(g);
+    window.dispatchEvent(new Event('tm-layout'));   // members.js repositions its links
 }
 
 // corners at y = 0, H, 2H...; each neck sits halfway between two corner rows,
@@ -248,17 +255,18 @@ function drawBlock(g, heading, body, cx, headY, colW) {
     g.textFont(fontRegular, 16);
     const leading = g.textLeading();
     let y = headY + 18 + g.textAscent(), line = '';
-    for (const word of body.split(/\s+/)) {
+    for (const word of words(body)) {
         const test = line ? line + ' ' + word : word;
         if (line && g.textWidth(test) > 2 * halfRoom(cx, y, colW)) {
             g.text(line, cx, y);
+            noteJoin(g, line, cx, y);
             y += leading;
             line = word;
         } else {
             line = test;
         }
     }
-    if (line) g.text(line, cx, y);
+    if (line) { g.text(line, cx, y); noteJoin(g, line, cx, y); }
     return y + g.textDescent();
 }
 
@@ -291,17 +299,17 @@ function wrapToShape(g, str, topY, size, draw = true) {
     g.textFont(fontRegular, size);
     const leading = size * 1.25;
     let y = topY + size, line = '';
-    for (const word of str.split(/\s+/)) {
+    for (const word of words(str)) {
         const test = line ? line + ' ' + word : word;
         if (line && g.textWidth(test) > roomAt(y)) {
-            if (draw) g.text(line, width / 2, y);
+            if (draw) { g.text(line, width / 2, y); noteJoin(g, line, width / 2, y); }
             y += leading;
             line = word;
         } else {
             line = test;
         }
     }
-    if (line) { if (draw) g.text(line, width / 2, y); y += leading; }
+    if (line) { if (draw) { g.text(line, width / 2, y); noteJoin(g, line, width / 2, y); } y += leading; }
     return y - leading;
 }
 
@@ -317,12 +325,7 @@ function drawTextLandscape(g) {
     const H = screenH();
     const colW = min(width * 0.3, COLUMN_MAX_W);
     g.fill(...BROWN);
-    const end = drawBlock(g, 'next meeting', nextMeeting(), width / 5, H / 3 + 50, colW);
-    // the join links sit under the text; where the wall cuts in, slide them left
-    const cx = width / 5, panelBottom = end + 16 + panelH();
-    const left = max(16, cx - colW / 2);
-    const right = max(left + 180, min(cx + colW / 2, wallX(panelBottom) - 20));
-    setPanelAnchor((left + right) / 2, end + 16, right - left);
+    drawBlock(g, 'next meeting', nextMeeting(), width / 5, H / 3 + 50, colW);
     drawBlock(g, 'prompt', promptText, width - width / 5, H / 3 + 50, colW);
     g.textFont(fontRegular, 22);
     g.text(mission, width / 2, H - H / 4);
@@ -372,16 +375,8 @@ function drawTextPortrait(g, titleY) {
     const base = drawFittedLines(g, lines, titleY + 28, 20);
     drawSplash(g, g.textSize(), base);
 
-    // next meeting across the widest part of the diamond: centre the heading,
-    // text and join links on the widest row (y = H), whatever the text's length
-    let headY = H * 0.95;
-    for (let pass = 0; pass < 2; pass++) {          // width depends on y; two passes settle it
-        const textEnd = wrapToShape(g, nextMeeting(), headY + 18, 16, false);
-        const blockH = textEnd - headY + 16 + panelH();
-        headY = constrain(H - blockH / 2, H * 0.8, H * 0.95);
-    }
-    const end = drawShapedBlock(g, 'next meeting', nextMeeting(), headY);
-    setPanelAnchor(width / 2, end + 16, roomAt(end + 16 + panelH()));
+    // next meeting across the widest part of the diamond
+    drawShapedBlock(g, 'next meeting', nextMeeting(), H * 0.95);
 
     // prompt in the bottom bulb, widening with the walls as it goes down
     drawShapedBlock(g, 'prompt', promptText, H * 1.70);
