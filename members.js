@@ -23,6 +23,7 @@ const PENDING_KEY = 'tm-pending';   // { email, name } kept while someone waits 
 
 const $ = (id) => document.getElementById(id);
 const panel = $('tm-panel');
+const footer = $('tm-footer');
 const dialog = $('tm-dialog');
 let pendingName = '';
 
@@ -40,6 +41,17 @@ function place() {
   panel.style.left = (a.x - a.w / 2) + 'px';
   panel.style.top = a.y + 'px';
   panel.style.width = a.w + 'px';
+  placeFooter();
+}
+
+// members' line along the bottom of the page, kept clear of the hourglass walls
+function placeFooter() {
+  if (footer.hidden || !window.tmFooterBottom) return;
+  const top = window.tmFooterBottom() - footer.offsetHeight;
+  const inset = Math.max(16, window.tmInset(top + 8) + 12);
+  footer.style.top = top + 'px';
+  footer.style.left = inset + 'px';
+  footer.style.right = inset + 'px';
 }
 window.addEventListener('tm-layout', place);
 place();
@@ -56,21 +68,22 @@ function button(label, cls, onClick) {
 function showSignedOut() {
   panel.replaceChildren(button('join the group', 'tm-btn', () => openDialog('choose')));
   panel.hidden = false;
+  footer.hidden = true;
 }
 
 function showSignedIn(user) {
-  const who = document.createElement('p');
-  who.className = 'tm-small';
+  const who = document.createElement('span');
   who.textContent = 'signed in as ' + (user.displayName || pendingName || user.email);
-  const row = document.createElement('p');
-  row.className = 'tm-small';
-  row.append(
+  const links = document.createElement('span');
+  links.append(
     button('sign out', 'tm-link', () => signOut(auth)),
     ' · ',
     button('leave the group', 'tm-link', () => openDialog('leave'))
   );
-  panel.replaceChildren(who, row);
-  panel.hidden = false;
+  footer.replaceChildren(who, links);
+  footer.hidden = false;
+  panel.hidden = true;
+  placeFooter();
 }
 
 // ---- the join dialog --------------------------------------------------------

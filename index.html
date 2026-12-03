@@ -11,9 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/p5@2.3.2/lib/p5.min.js"></script>
   <!-- p5.dom is part of core p5 now; p5.sound was never used; p5.scribble is
          inlined in sketch.js (it relies on curveVertex, removed in p5 2.x). -->
-  <script src="sketch.js?v=5"></script>
+  <script src="sketch.js?v=6"></script>
   <!-- joining the group: Google sign-in or an emailed link (see SETUP.md) -->
-  <script type="module" src="members.js?v=2"></script>
+  <script type="module" src="members.js?v=3"></script>
 
   <style>
     @font-face {
@@ -63,7 +63,29 @@
       font-family: 'Modern Sans', sans-serif;
     }
 
+    /* members' line along the bottom of the page: name left, links right */
+    #tm-footer {
+      position: absolute;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      color: var(--ink);
+      font-family: 'Modern Sans', sans-serif;
+      font-size: 15px;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 480px) {
+      #tm-footer {
+        font-size: 12.5px;
+        gap: 8px;
+      }
+    }
+
     #tm-panel[hidden],
+    #tm-footer[hidden],
     #tm-dialog [hidden] {
       display: none;
     }
@@ -203,6 +225,7 @@
 
 <body>
   <div id="tm-panel" hidden></div>
+  <div id="tm-footer" hidden></div>
 
   <dialog id="tm-dialog" aria-labelledby="tm-dialog-title">
     <button type="button" id="tm-close" aria-label="close">×</button>

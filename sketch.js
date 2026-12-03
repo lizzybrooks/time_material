@@ -21,11 +21,17 @@ const promptText = "We're sending mail art invitations. If you receive one, add 
 // ---- hooks for members.js -----------------------------------------------------
 // members.js swaps the meeting line once someone signs in (or out), and places
 // the join button / signed-in links just under the "next meeting" text.
-const PANEL_H = 56;            // room left under the "next meeting" text for those links
+// room left under the "next meeting" text for the join button (members' links
+// live in the page's bottom line instead, so they need none)
+const panelH = () => (meetingLine ? 0 : 56);
 window.tmSetMeeting = (line) => {
     meetingLine = line || null;
     if (bg) buildBackground();
 };
+// how far in from the side edges text must start at height y to clear the walls
+window.tmInset = (y) => (width - innerWidth(y)) / 2;
+// the page's bottom line (members' "signed in as…" and links): its lowest y
+window.tmFooterBottom = () => (isPortrait() ? height - 30 : height - 8);
 function setPanelAnchor(x, y, w) {
     window.tmAnchor = { x, y, w };
     window.dispatchEvent(new Event('tm-layout'));
@@ -313,7 +319,7 @@ function drawTextLandscape(g) {
     g.fill(...BROWN);
     const end = drawBlock(g, 'next meeting', nextMeeting(), width / 5, H / 3 + 50, colW);
     // the join links sit under the text; where the wall cuts in, slide them left
-    const cx = width / 5, panelBottom = end + 16 + PANEL_H;
+    const cx = width / 5, panelBottom = end + 16 + panelH();
     const left = max(16, cx - colW / 2);
     const right = max(left + 180, min(cx + colW / 2, wallX(panelBottom) - 20));
     setPanelAnchor((left + right) / 2, end + 16, right - left);
@@ -371,11 +377,11 @@ function drawTextPortrait(g, titleY) {
     let headY = H * 0.95;
     for (let pass = 0; pass < 2; pass++) {          // width depends on y; two passes settle it
         const textEnd = wrapToShape(g, nextMeeting(), headY + 18, 16, false);
-        const blockH = textEnd - headY + 16 + PANEL_H;
+        const blockH = textEnd - headY + 16 + panelH();
         headY = constrain(H - blockH / 2, H * 0.8, H * 0.95);
     }
     const end = drawShapedBlock(g, 'next meeting', nextMeeting(), headY);
-    setPanelAnchor(width / 2, end + 16, roomAt(end + 16 + PANEL_H));
+    setPanelAnchor(width / 2, end + 16, roomAt(end + 16 + panelH()));
 
     // prompt in the bottom bulb, widening with the walls as it goes down
     drawShapedBlock(g, 'prompt', promptText, H * 1.70);
