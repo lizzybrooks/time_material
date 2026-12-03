@@ -3,10 +3,10 @@
 // These values are not secret: every Firebase website ships them to the browser.
 // What keeps the data private is firestore.rules.
 export const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  storageBucket: "PASTE_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyAYDa1jyTPRBs5sKsglPtRyGDXwJ_O3UuU",
+  authDomain: "timematerial-b9082.firebaseapp.com",
+  projectId: "timematerial-b9082",
+  storageBucket: "timematerial-b9082.firebasestorage.app",
+  messagingSenderId: "262295614850",
+  appId: "1:262295614850:web:b51de9b3a828d3b6028b9b"
 };
