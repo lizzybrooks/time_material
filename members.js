@@ -1,0 +1,214 @@
+// Time Material — joining the group.
+// Signed out: the "next meeting" text invites people to join, with a button under it.
+// Signed in:  the text shows the meeting details (from the database, members only),
+//             and the person's name and email are on the list only the organizer sees.
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+import {
+  getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup,
+  sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink,
+  updateProfile, signOut, deleteUser
+} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+import {
+  getFirestore, doc, getDoc, setDoc, deleteDoc, serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.js';
+
+const auth = getAuth(initializeApp(firebaseConfig));
+const db = getFirestore();
+
+// shown to members when the meeting details haven't been filled in yet
+const NO_DETAILS_YET = "Our next meeting will be in February 2027. Details are coming soon; we'll email you.";
+const PENDING_KEY = 'tm-pending';   // { email, name } kept while someone waits for their link
+
+const $ = (id) => document.getElementById(id);
+const panel = $('tm-panel');
+const dialog = $('tm-dialog');
+let pendingName = '';
+
+// ---- storage that never breaks the page (private windows can refuse it) ----
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(PENDING_KEY)) || null; } catch { return null; } },
+  set(v) { try { localStorage.setItem(PENDING_KEY, JSON.stringify(v)); } catch {} },
+  clear() { try { localStorage.removeItem(PENDING_KEY); } catch {} }
+};
+
+// ---- the links under the "next meeting" text, placed by sketch.js -----------
+function place() {
+  const a = window.tmAnchor;
+  if (!a) return;
+  panel.style.left = (a.x - a.w / 2) + 'px';
+  panel.style.top = a.y + 'px';
+  panel.style.width = a.w + 'px';
+}
+window.addEventListener('tm-layout', place);
+place();
+
+function button(label, cls, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function showSignedOut() {
+  panel.replaceChildren(button('join the group', 'tm-btn', () => openDialog('choose')));
+  panel.hidden = false;
+}
+
+function showSignedIn(user) {
+  const who = document.createElement('p');
+  who.className = 'tm-small';
+  who.textContent = 'signed in as ' + (user.displayName || pendingName || user.email);
+  const row = document.createElement('p');
+  row.className = 'tm-small';
+  row.append(
+    button('sign out', 'tm-link', () => signOut(auth)),
+    ' · ',
+    button('leave the group', 'tm-link', () => openDialog('leave'))
+  );
+  panel.replaceChildren(who, row);
+  panel.hidden = false;
+}
+
+// ---- the join dialog --------------------------------------------------------
+function openDialog(view, error = '') {
+  for (const s of dialog.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== view;
+  $('tm-error').textContent = error;
+  if (!dialog.open) dialog.showModal();
+  const first = dialog.querySelector(`[data-view="${view}"] input, [data-view="${view}"] button`);
+  if (first) first.focus();
+}
+
+function friendly(err) {
+  switch (err && err.code) {
+    case 'auth/quota-exceeded':
+      return "We've hit today's limit for sign-in emails. Please try again tomorrow, or message @time.material on Instagram.";
+    case 'auth/invalid-email':
+      return "That email address doesn't look quite right.";
+    case 'auth/invalid-action-code':
+    case 'auth/expired-action-code':
+      return 'That link has expired or was already used. Send yourself a new one.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
+    case 'auth/network-request-failed':
+      return "Couldn't reach the internet. Check your connection and try again.";
+    default:
+      return 'Something went wrong. Please try again.';
+  }
+}
+
+$('tm-close').addEventListener('click', () => dialog.close());
+dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // click outside
+
+$('tm-google').addEventListener('click', async () => {
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+    dialog.close();
+  } catch (err) {
+    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+      openDialog('choose', friendly(err));
+    }
+  }
+});
+
+$('tm-use-email').addEventListener('click', () => openDialog('email'));
+for (const b of dialog.querySelectorAll('[data-back]')) b.addEventListener('click', () => openDialog('choose'));
+
+$('tm-email-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('tm-name').value.trim();
+  const email = $('tm-email').value.trim();
+  const send = e.submitter || e.target.querySelector('[type=submit]');
+  send.disabled = true;
+  try {
+    await sendSignInLinkToEmail(auth, email, {
+      url: location.origin + location.pathname,
+      handleCodeInApp: true
+    });
+    store.set({ email, name });
+    $('tm-sent-to').textContent = email;
+    openDialog('sent');
+  } catch (err) {
+    openDialog('email', friendly(err));
+  } finally {
+    send.disabled = false;
+  }
+});
+
+// opened the link on a different device or browser: ask for the email again
+$('tm-confirm-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await finishEmailLink($('tm-confirm-email').value.trim(), $('tm-confirm-name').value.trim());
+});
+
+async function finishEmailLink(email, name) {
+  pendingName = name || '';
+  try {
+    const { user } = await signInWithEmailLink(auth, email, location.href);
+    if (name && !user.displayName) await updateProfile(user, { displayName: name });
+    await saveMember(user);
+    showSignedIn(user);
+    store.clear();
+    if (dialog.open) dialog.close();
+  } catch (err) {
+    openDialog('email', friendly(err));
+  } finally {
+    history.replaceState(null, '', location.pathname);   // tidy the long link out of the address bar
+  }
+}
+
+$('tm-leave').addEventListener('click', async () => {
+  const user = auth.currentUser;
+  if (!user) return dialog.close();
+  try {
+    await deleteDoc(doc(db, 'members', user.uid));
+    try { await deleteUser(user); }            // removes the sign-in record too, when Firebase allows it
+    catch { await signOut(auth); }             // (it can ask for a fresh sign-in first; the list entry is gone either way)
+    openDialog('left');
+  } catch (err) {
+    openDialog('leave', friendly(err));
+  }
+});
+
+// ---- the member list and the meeting details --------------------------------
+async function saveMember(user) {
+  const ref = doc(db, 'members', user.uid);
+  const snap = await getDoc(ref);
+  const name = (user.displayName || pendingName || (snap.exists() && snap.data().name) || '').slice(0, 80);
+  const provider = (user.providerData[0] && user.providerData[0].providerId) === 'google.com' ? 'google' : 'email link';
+  const data = { name, email: user.email, provider };
+  if (!snap.exists()) data.joined = serverTimestamp();
+  await setDoc(ref, data, { merge: true });
+}
+
+async function loadMeeting() {
+  try {
+    const snap = await getDoc(doc(db, 'meeting', 'next'));
+    const details = snap.exists() ? String(snap.data().details || '').trim() : '';
+    window.tmSetMeeting(details || NO_DETAILS_YET);
+  } catch (err) {
+    console.error('Time Material: could not load the meeting details', err);
+    window.tmSetMeeting(NO_DETAILS_YET);
+  }
+}
+
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    showSignedIn(user);
+    saveMember(user).catch((err) => console.error('Time Material: could not save member', err));
+    await loadMeeting();
+  } else {
+    window.tmSetMeeting(null);
+    showSignedOut();
+  }
+});
+
+// arrived from a sign-in email?
+if (isSignInWithEmailLink(auth, location.href)) {
+  const pending = store.get();
+  if (pending && pending.email) finishEmailLink(pending.email, pending.name);
+  else openDialog('confirm');
+}

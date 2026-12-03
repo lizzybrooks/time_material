@@ -10,8 +10,25 @@ let fontRegular;   // ModernSans-Light    (body text)
 const BG = 240;             // page colour
 const BROWN = [171, 2, 5];  // ink colour
 
-const nextMeeting = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice. Our next meeting will be in February 2027, details coming soon.";
-const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting. [RSVP link coming soon]";
+const about = "Time.Material is a collective for artists and writers who are also parents. Each month, one artist hosts a gathering to invite the group into their practice.";
+// what visitors who haven't joined see; members see the details from the database instead
+const SIGNED_OUT_LINE = "Our next meeting will be in February 2027. Join the group for more information.";
+let meetingLine = SIGNED_OUT_LINE;
+const nextMeeting = () => about + ' ' + meetingLine;
+const promptText = "We're sending mail art invitations. If you receive one, add to it and send it to someone else. If you have it last, bring it to the first meeting.";
+
+// ---- hooks for members.js -----------------------------------------------------
+// members.js swaps the meeting line once someone signs in (or out), and places
+// the join button / signed-in links just under the "next meeting" text.
+const PANEL_H = 56;            // room left under the "next meeting" text for those links
+window.tmSetMeeting = (line) => {
+    meetingLine = line || SIGNED_OUT_LINE;
+    if (bg) buildBackground();
+};
+function setPanelAnchor(x, y, w) {
+    window.tmAnchor = { x, y, w };
+    window.dispatchEvent(new Event('tm-layout'));
+}
 const mission = "Artists | Parents \n exploring slowness \n celebrating process \n making work in community. ";
 const contact = "@time.material";
 
@@ -209,6 +226,14 @@ function drawBlock(g, heading, body, cx, headY, colW) {
     g.textFont(fontRegular, 16);
     g.text(body, cx - colW / 2, headY + 18, colW, height);
     g.textAlign(CENTER, BASELINE);
+    // where the paragraph ends: count the wrapped lines the same way p5 does
+    let lines = 0, line = '';
+    for (const word of body.split(/\s+/)) {
+        const test = line ? line + ' ' + word : word;
+        if (line && g.textWidth(test) > colW) { lines++; line = word; } else line = test;
+    }
+    if (line) lines++;
+    return headY + 18 + lines * g.textLeading();
 }
 
 // pre-broken lines (the mission), all at one size: the largest size (up to
@@ -235,21 +260,22 @@ function drawFittedLines(g, str, topY, maxSize) {
 
 // word-wraps a paragraph so each line is as wide as the hourglass allows at
 // that line's height, so the block follows the slanted walls. Returns the last baseline.
-function wrapToShape(g, str, topY, size) {
+// With draw = false it only measures.
+function wrapToShape(g, str, topY, size, draw = true) {
     g.textFont(fontRegular, size);
     const leading = size * 1.25;
     let y = topY + size, line = '';
     for (const word of str.split(/\s+/)) {
         const test = line ? line + ' ' + word : word;
         if (line && g.textWidth(test) > roomAt(y)) {
-            g.text(line, width / 2, y);
+            if (draw) g.text(line, width / 2, y);
             y += leading;
             line = word;
         } else {
             line = test;
         }
     }
-    if (line) { g.text(line, width / 2, y); y += leading; }
+    if (line) { if (draw) g.text(line, width / 2, y); y += leading; }
     return y - leading;
 }
 
@@ -265,7 +291,8 @@ function drawTextLandscape(g) {
     const H = screenH();
     const colW = min(width * 0.3, COLUMN_MAX_W);
     g.fill(...BROWN);
-    drawBlock(g, 'next meeting', nextMeeting, width / 5, H / 3 + 50, colW);
+    const end = drawBlock(g, 'next meeting', nextMeeting(), width / 5, H / 3 + 50, colW);
+    setPanelAnchor(width / 5, end + 16, colW);
     drawBlock(g, 'prompt', promptText, width - width / 5, H / 3 + 50, colW);
     g.textFont(fontRegular, 22);
     g.text(mission, width / 2, H - H / 4);
@@ -315,8 +342,16 @@ function drawTextPortrait(g, titleY) {
     const base = drawFittedLines(g, lines, titleY + 28, 20);
     drawSplash(g, g.textSize(), base);
 
-    // next meeting across the widest part of the diamond
-    drawShapedBlock(g, 'next meeting', nextMeeting, H * 0.95);
+    // next meeting across the widest part of the diamond: centre the heading,
+    // text and join links on the widest row (y = H), whatever the text's length
+    let headY = H * 0.95;
+    for (let pass = 0; pass < 2; pass++) {          // width depends on y; two passes settle it
+        const textEnd = wrapToShape(g, nextMeeting(), headY + 18, 16, false);
+        const blockH = textEnd - headY + 16 + PANEL_H;
+        headY = constrain(H - blockH / 2, H * 0.8, H * 0.95);
+    }
+    const end = drawShapedBlock(g, 'next meeting', nextMeeting(), headY);
+    setPanelAnchor(width / 2, end + 16, roomAt(end + 16 + PANEL_H));
 
     // prompt in the bottom bulb, widening with the walls as it goes down
     drawShapedBlock(g, 'prompt', promptText, H * 1.70);
