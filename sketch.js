@@ -258,8 +258,13 @@ function drawAccount(g) {
     g.textFont(fontRegular, size);
     const line = member.name + ' | ' + SIGN_OUT + ' | ' + LEAVE;
     const y = size + 10;                                       // baseline
-    const wallGap = (width - innerWidth(y + g.textDescent())) / 2;   // the wall's distance in from the edge there
-    const right = width - wallGap - 14;
+    const bottom = y + 6;                                      // below the underline
+    const wallGap = (width - innerWidth(bottom)) / 2;          // the wall's centre line, in from the edge, there
+    // the wall is a thick, wobbly stroke; the flatter it runs, the wider it is
+    // measured sideways, so keep further away from it on wide screens
+    const slope = (width / 2) / (screenH() / 2);
+    const clearance = 4 * Math.sqrt(1 + slope * slope) + 16;
+    const right = width - wallGap - clearance;
     const cx = right - g.textWidth(line) / 2;
     g.fill(...BROWN);
     g.text(line, cx, y);

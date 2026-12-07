@@ -51,10 +51,11 @@ function place() {
     b.type = 'button';
     b.className = 'tm-hit';
     b.textContent = text;                       // read out by screen readers; drawn by the sketch
+    const padY = r.size <= 13 ? 10 : 4;           // small corner links get a taller area, for fingers
     b.style.left = (r.x - 4) + 'px';
-    b.style.top = (r.y - 4) + 'px';
+    b.style.top = (r.y - padY) + 'px';
     b.style.width = (r.w + 8) + 'px';
-    b.style.height = (r.h + 8) + 'px';
+    b.style.height = (r.h + 2 * padY) + 'px';
     b.addEventListener('click', linkActions[text]);
     const hover = (on) => () => { window.tmHoverLink = on ? text : null; };
     b.addEventListener('mouseenter', hover(true));
