@@ -18,17 +18,24 @@ const promptText = "We're sending mail art invitations. If you receive one, add 
 
 // ---- members: hooks for members.js ---------------------------------------------
 // Signed out, the next-meeting paragraph ends with a link to join. Signed in, it
-// shows the meeting details from the database, then who's signed in and two links.
+// shows the meeting details from the database, who's attending, and a link to add
+// or remove your own name; your name, "sign out" and "leave the group" sit small
+// in the top-right corner.
 // The sketch draws every link (underline and hover colour included); members.js
 // lays an invisible click area over each one, at the spot the sketch reports.
 const JOIN = 'Click to view details and RSVP';
+const ADD = 'add my name';
+const REMOVE = 'remove my name';
 const SIGN_OUT = 'sign out';
 const LEAVE = 'leave the group';
-const LINKS = [JOIN, SIGN_OUT, LEAVE];
+const LINKS = [JOIN, ADD, REMOVE, SIGN_OUT, LEAVE];
 
-let member = null;             // { details, name } once someone is signed in
+// once someone is signed in: { details, name, attending: [names], going: true/false }
+let member = null;
 const nextMeeting = () => member
-    ? member.details + '\n\nsigned in as ' + member.name + '\n' + SIGN_OUT + ' | ' + LEAVE
+    ? member.details + '\n\n'
+      + (member.attending.length ? 'attending: ' + member.attending.join(', ') : 'No one has added their name yet.')
+      + '\n' + (member.going ? REMOVE : ADD)
     : about + ' ' + SIGNED_OUT_LINE;
 window.tmSetMember = (m) => {
     member = m || null;
@@ -127,6 +134,7 @@ const roomAt = (y) => innerWidth(y) - 2 * MOBILE_MARGIN;
 
 let sands = [];
 let bg;                 // offscreen buffer holding everything that never changes
+let walls;              // the hand-drawn hourglass alone, kept so text changes don't redraw it
 let lastWidth = 0;      // so address-bar show/hide on phones doesn't rebuild
 
 // ---- hand-drawn line, ported from p5.scribble (MIT, Janneck Wullschleger) ----
@@ -215,6 +223,7 @@ function windowResized() {
     if (windowWidth === lastWidth) return;
     lastWidth = windowWidth;
     resizeCanvas(windowWidth, pageH());
+    walls = null;
     buildBackground();
 }
 
@@ -227,10 +236,34 @@ function buildBackground() {
     g.background(BG);
 
     window.tmLinkRects = {};
-    drawHourglasses(g);
+    // the scribbled lines come out a little different each time they're drawn,
+    // so draw them once per size and reuse them when only the text changes
+    if (!walls) {
+        walls = createGraphics(width, height);
+        walls.clear();
+        drawHourglasses(walls);
+    }
+    g.image(walls, 0, 0);
     const titleY = drawTitle(g);
     if (isPortrait()) drawTextPortrait(g, titleY); else drawTextLandscape(g);
+    drawAccount(g);
     window.dispatchEvent(new Event('tm-layout'));   // members.js repositions its links
+}
+
+// members: "name | sign out | leave the group", small, right-aligned in the top-right
+// corner, just inside the hourglass's top edge and clear of the right wall
+function drawAccount(g) {
+    if (!member) return;
+    const size = isPortrait() ? 12 : 13;
+    g.textFont(fontRegular, size);
+    const line = member.name + ' | ' + SIGN_OUT + ' | ' + LEAVE;
+    const y = size + 10;                                       // baseline
+    const wallGap = (width - innerWidth(y + g.textDescent())) / 2;   // the wall's distance in from the edge there
+    const right = width - wallGap - 14;
+    const cx = right - g.textWidth(line) / 2;
+    g.fill(...BROWN);
+    g.text(line, cx, y);
+    noteLinks(g, line, cx, y);
 }
 
 // corners at y = 0, H, 2H...; each neck sits halfway between two corner rows,
