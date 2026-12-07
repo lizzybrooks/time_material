@@ -252,13 +252,15 @@ function buildBackground() {
 
 // members: "name | sign out | leave the group", small, right-aligned in the top-right
 // corner, just inside the hourglass's top edge and clear of the right wall
+const accountSize = () => (isPortrait() ? 12 : 13);
+const accountBottom = () => accountSize() + 10 + 6;           // baseline, then the underline below it
 function drawAccount(g) {
     if (!member) return;
-    const size = isPortrait() ? 12 : 13;
+    const size = accountSize();
     g.textFont(fontRegular, size);
     const line = member.name + ' | ' + SIGN_OUT + ' | ' + LEAVE;
     const y = size + 10;                                       // baseline
-    const bottom = y + 6;                                      // below the underline
+    const bottom = accountBottom();
     const wallGap = (width - innerWidth(bottom)) / 2;          // the wall's centre line, in from the edge, there
     // the wall is a thick, wobbly stroke; the flatter it runs, the wider it is
     // measured sideways, so keep further away from it on wide screens
@@ -292,6 +294,15 @@ function drawTitle(g) {
     if (isPortrait()) {
         y = max(screenH() * 0.08, 56);                              // near the top, where the bulb is widest
         size = fitSize(g, myFont, 'Time  Material', roomAt(y), 50);
+        if (member) {
+            // members' corner line sits above the title on tall screens: move the
+            // title down until its tops clear that line with room to spare
+            for (let pass = 0; pass < 2; pass++) {                  // size depends on y; two passes settle it
+                g.textFont(myFont, size);
+                y = max(y, accountBottom() + 18 + g.textAscent());
+                size = fitSize(g, myFont, 'Time  Material', roomAt(y), 50);
+            }
+        }
     } else {
         y = screenH() / 4;
         size = 50;
