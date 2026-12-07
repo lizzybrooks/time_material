@@ -250,24 +250,29 @@ function buildBackground() {
     window.dispatchEvent(new Event('tm-layout'));   // members.js repositions its links
 }
 
-// members: "name | sign out | leave the group", small, right-aligned in the top-right
-// corner, just inside the hourglass's top edge and clear of the right wall
-const accountSize = () => (isPortrait() ? 12 : 13);
-const accountBottom = () => accountSize() + 10 + 6;           // baseline, then the underline below it
+// members: "name | sign out | leave the group" in small type. Laptop: right-aligned
+// in the top-right corner, just inside the hourglass's top edge and clear of the
+// right wall. Phone: centred along the very bottom of the page, under the handle.
 function drawAccount(g) {
     if (!member) return;
-    const size = accountSize();
+    const size = isPortrait() ? 12 : 13;
     g.textFont(fontRegular, size);
     const line = member.name + ' | ' + SIGN_OUT + ' | ' + LEAVE;
-    const y = size + 10;                                       // baseline
-    const bottom = accountBottom();
-    const wallGap = (width - innerWidth(bottom)) / 2;          // the wall's centre line, in from the edge, there
-    // the wall is a thick, wobbly stroke; the flatter it runs, the wider it is
-    // measured sideways, so keep further away from it on wide screens
-    const slope = (width / 2) / (screenH() / 2);
-    const clearance = 4 * Math.sqrt(1 + slope * slope) + 16;
-    const right = width - wallGap - clearance;
-    const cx = right - g.textWidth(line) / 2;
+    let cx, y;
+    if (isPortrait()) {
+        y = height - 12;                                       // baseline; the handle moves up above it
+        cx = width / 2;
+    } else {
+        y = size + 10;                                         // baseline
+        const bottom = y + 6;                                  // below the underline
+        const wallGap = (width - innerWidth(bottom)) / 2;      // the wall's centre line, in from the edge, there
+        // the wall is a thick, wobbly stroke; the flatter it runs, the wider it is
+        // measured sideways, so keep further away from it on wide screens
+        const slope = (width / 2) / (screenH() / 2);
+        const clearance = 4 * Math.sqrt(1 + slope * slope) + 16;
+        const right = width - wallGap - clearance;
+        cx = right - g.textWidth(line) / 2;
+    }
     g.fill(...BROWN);
     g.text(line, cx, y);
     noteLinks(g, line, cx, y);
@@ -294,15 +299,6 @@ function drawTitle(g) {
     if (isPortrait()) {
         y = max(screenH() * 0.08, 56);                              // near the top, where the bulb is widest
         size = fitSize(g, myFont, 'Time  Material', roomAt(y), 50);
-        if (member) {
-            // members' corner line sits above the title on tall screens: move the
-            // title down until its tops clear that line with room to spare
-            for (let pass = 0; pass < 2; pass++) {                  // size depends on y; two passes settle it
-                g.textFont(myFont, size);
-                y = max(y, accountBottom() + 18 + g.textAscent());
-                size = fitSize(g, myFont, 'Time  Material', roomAt(y), 50);
-            }
-        }
     } else {
         y = screenH() / 4;
         size = 50;
@@ -491,7 +487,7 @@ function drawTextPortrait(g, titleY) {
 
     // instagram handle as a footer, below where the sand settles
     g.textFont(fontRegular, 12);
-    g.text(contact, width / 2, height - 16);
+    g.text(contact, width / 2, member ? height - 34 : height - 16);   // members' line goes under it
 }
 
 // ---- sand ---------------------------------------------------------------------
