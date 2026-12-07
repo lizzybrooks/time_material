@@ -28,10 +28,21 @@ details instead, and their name and email go on a list only you can read.
 Then commit the changed files (`index.html`, `sketch.js`, `members.js`,
 `firebase-config.js`) and GitHub Pages publishes them as usual.
 
+## Attendance list
+
+Members see who's attending the next meeting, and an **add my name** /
+**remove my name** link. The list belongs to the `date` field in `meeting/next`
+(any label, for example `2027-01-30`). When you set up the following meeting,
+change `details` **and** `date`: the new date starts an empty list, and the old
+list stays in Firestore under `attending/<old date>` for your records.
+
+If `date` is missing, the list is kept under `attending/next`.
+
 ## Day to day
 
-- **Change the meeting details:** edit `meeting/next` → `details` in Firestore.
-  Members see it the next time they load the page.
+- **Change the meeting details:** edit `meeting/next` → `details` in Firestore, and
+  `date` when it's a new meeting. Members see it the next time they load the page.
+- **See who's coming:** Firestore → `attending` → the meeting's date → `people`.
 - **See who's joined:** Firestore → `members`. Each entry has name, email, how they
   signed in, and when they joined.
 - **Email everyone:** copy the addresses from `members` into the BCC line of an email

@@ -1,7 +1,8 @@
 // Time Material — joining the group.
-// Signed out: the "next meeting" text invites people to join, with a button under it.
+// Signed out: the "next meeting" text ends with a link to join.
 // Signed in:  the text shows the meeting details (from the database, members only),
-//             and the person's name and email are on the list only the organizer sees.
+//             who's attending, and a link to add or remove your own name. Each
+//             person's name and email also go on a list only the organizer sees.
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
@@ -10,7 +11,7 @@ import {
   updateProfile, signOut, deleteUser
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {
-  getFirestore, doc, getDoc, setDoc, deleteDoc, serverTimestamp
+  getFirestore, doc, getDoc, setDoc, deleteDoc, serverTimestamp, collection, onSnapshot
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -36,6 +37,8 @@ const store = {
 const linkLayer = $('tm-links');
 const linkActions = {
   'Click to view details and RSVP': () => openDialog('choose'),
+  'add my name': () => setAttending(true),
+  'remove my name': () => setAttending(false),
   'sign out': () => signOut(auth),
   'leave the group': () => openDialog('leave')
 };
@@ -48,10 +51,11 @@ function place() {
     b.type = 'button';
     b.className = 'tm-hit';
     b.textContent = text;                       // read out by screen readers; drawn by the sketch
+    const padY = r.size <= 13 ? 10 : 4;           // small corner links get a taller area, for fingers
     b.style.left = (r.x - 4) + 'px';
-    b.style.top = (r.y - 4) + 'px';
+    b.style.top = (r.y - padY) + 'px';
     b.style.width = (r.w + 8) + 'px';
-    b.style.height = (r.h + 8) + 'px';
+    b.style.height = (r.h + 2 * padY) + 'px';
     b.addEventListener('click', linkActions[text]);
     const hover = (on) => () => { window.tmHoverLink = on ? text : null; };
     b.addEventListener('mouseenter', hover(true));
@@ -164,6 +168,7 @@ $('tm-leave').addEventListener('click', async () => {
   const user = auth.currentUser;
   if (!user) return dialog.close();
   try {
+    if (current) await deleteDoc(doc(db, 'attending', current.key, 'people', user.uid));
     await deleteDoc(doc(db, 'members', user.uid));
     try { await deleteUser(user); }            // removes the sign-in record too, when Firebase allows it
     catch { await signOut(auth); }             // (it can ask for a fresh sign-in first; the list entry is gone either way)
@@ -184,25 +189,62 @@ async function saveMember(user) {
   await setDoc(ref, data, { merge: true });
 }
 
-async function loadDetails() {
+// ---- the meeting and who's attending ----------------------------------------
+// meeting/next holds `details` (the sentence members see) and `date` (any label
+// for this meeting, e.g. "2027-01-30"). Attendance is kept per date, so changing
+// the date for the next meeting starts a fresh list.
+let current = null;          // { key, details, unsubscribe } while someone is signed in
+
+async function loadMeeting() {
   try {
     const snap = await getDoc(doc(db, 'meeting', 'next'));
-    const details = snap.exists() ? String(snap.data().details || '').trim() : '';
-    return details || NO_DETAILS_YET;
+    const data = snap.exists() ? snap.data() : {};
+    return {
+      details: String(data.details || '').trim() || NO_DETAILS_YET,
+      key: String(data.date || 'next').trim().replace(/\//g, '-') || 'next'
+    };
   } catch (err) {
     console.error('Time Material: could not load the meeting details', err);
-    return NO_DETAILS_YET;
+    return { details: NO_DETAILS_YET, key: 'next' };
+  }
+}
+
+// the name others see: what the person gave, else the part of their email before the @
+const displayName = (user) =>
+  (user.displayName || pendingName || (user.email || '').split('@')[0]).slice(0, 40);
+
+async function setAttending(going) {
+  const user = auth.currentUser;
+  if (!user || !current) return;
+  const ref = doc(db, 'attending', current.key, 'people', user.uid);
+  try {
+    if (going) await setDoc(ref, { name: displayName(user), at: serverTimestamp() });
+    else await deleteDoc(ref);
+  } catch (err) {
+    console.error('Time Material: could not update attendance', err);
   }
 }
 
 onAuthStateChanged(auth, async (user) => {
-  if (user) {
-    saveMember(user).catch((err) => console.error('Time Material: could not save member', err));
-    const details = await loadDetails();
-    window.tmSetMember({ details, name: user.displayName || pendingName || user.email });
-  } else {
+  if (current) { current.unsubscribe(); current = null; }
+  if (!user) {
     window.tmSetMember(null);
+    return;
   }
+  saveMember(user).catch((err) => console.error('Time Material: could not save member', err));
+  const meeting = await loadMeeting();
+  if (auth.currentUser !== user) return;          // signed out while loading
+  const show = (attending = [], going = false) =>
+    window.tmSetMember({ details: meeting.details, name: displayName(user), attending, going });
+  show();
+  // the list updates live as people add or remove their names
+  const unsubscribe = onSnapshot(collection(db, 'attending', meeting.key, 'people'), (snap) => {
+    const people = snap.docs
+      .map((d) => ({ id: d.id, name: String(d.data().name || ''), at: d.data({ serverTimestamps: 'estimate' }).at }))
+      .sort((a, b) => (a.at ? a.at.toMillis() : Infinity) - (b.at ? b.at.toMillis() : Infinity));
+    show(people.map((p) => p.name).filter(Boolean), people.some((p) => p.id === user.uid));
+  }, (err) => console.error('Time Material: could not load who is attending', err));
+  current = { key: meeting.key, details: meeting.details, unsubscribe };
 });
 
 // arrived from a sign-in email?

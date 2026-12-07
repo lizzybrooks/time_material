@@ -25,6 +25,18 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 80;
     }
 
+    // Who's attending each meeting (one list per meeting `date`): every signed-in
+    // member can see the names; each person can add or remove only their own.
+    match /attending/{meeting}/people/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'at'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 40;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;
